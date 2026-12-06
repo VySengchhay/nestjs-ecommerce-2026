@@ -2,45 +2,58 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { CreateProductDto } from './dto/create-product.dto.js';
 import { UpdateProductDto } from './dto/update-product.dto.js';
 import { CategoryService } from '../category/category.service.js';
+import { PrismaService } from '../prisma/prisma.service.js';
 
 @Injectable()
 export class ProductService {
-  constructor(private readonly categoryService: CategoryService) {}
+  constructor(
+    private readonly categoryService: CategoryService,
+    private readonly prisma: PrismaService,
+  ) {}
 
-  private products = [
-    { id: 1, name: 'Sample Product', price: 19.99, categoryId: 1 },
-  ];
-
-  findAll() {
-    return this.products;
+  async findAll() {
+    return this.prisma.product.findMany({
+      include: {
+        category: true,
+      },
+    });
   }
 
-  findOne(id: number) {
-    const product = this.products.find((p) => p.id === id);
+  async findOne(id: number) {
+    const product = await this.prisma.product.findUnique({
+      where: { id },
+      include: { category: true },
+    });
     if (!product) throw new NotFoundException(`Product ${id} not found`);
     return product;
   }
 
-  create(dto: CreateProductDto) {
-    this.categoryService.findOne(dto.categoryId);
-    const product = { id: this.products.length + 1, ...dto };
-    this.products.push(product);
+  async create(dto: CreateProductDto) {
+    await this.categoryService.findOne(dto.categoryId);
+    const product = await this.prisma.product.create({
+      data: dto,
+      include: { category: true },
+    });
     return product;
   }
 
-  update(id: number, dto: UpdateProductDto) {
+  async update(id: number, dto: UpdateProductDto) {
     if (dto.categoryId) {
-      this.categoryService.findOne(dto.categoryId);
+      await this.categoryService.findOne(dto.categoryId);
     }
 
-    const product = this.findOne(id);
-    Object.assign(product, dto);
+    await this.findOne(id);
+    const product = await this.prisma.product.update({
+      where: { id },
+      data: dto,
+      include: { category: true },
+    });
     return product;
   }
 
-  remove(id: number) {
-    this.findOne(id);
-    this.products = this.products.filter((p) => p.id !== id);
+  async remove(id: number) {
+    await this.findOne(id);
+    await this.prisma.product.delete({ where: { id } });
     return {
       removed: true,
     };
