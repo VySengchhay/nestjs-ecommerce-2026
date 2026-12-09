@@ -6,69 +6,106 @@ import {
 import { CreateCategoryDto } from './dto/create-category.dto.js';
 import { UpdateCategoryDto } from './dto/update-category.dto.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { CategoryResponseDto } from './dto/response/category-response.dto.js';
+import { Prisma } from '../generated/prisma/client.js';
+import { RemoveResponseDto } from '../common/dto/response/remove-response.dto.js';
 
 @Injectable()
 export class CategoryService {
-  private categories = [
-    { id: 1, name: 'Food' },
-    { id: 2, name: 'Education' },
-  ];
+  constructor(private readonly prismaService: PrismaService) {}
 
-  constructor(private readonly prisma: PrismaService) {}
-
-  async findAll() {
-    return this.prisma.category.findMany();
+  async findAll(): Promise<CategoryResponseDto[]> {
+    const data = await this.prismaService.category.findMany();
+    return data.map((it) => CategoryResponseDto.fromEntity(it));
   }
 
-  async findOne(id: number) {
-    const category = await this.prisma.category.findUnique({
+  async findOne(id: number): Promise<CategoryResponseDto> {
+    const getCategory = await this.prismaService.category.findUnique({
       where: { id },
     });
-    if (!category) throw new NotFoundException(`Category ${id} not found`);
-    return category;
+    if (!getCategory) throw new NotFoundException(`Category ${id} not found`);
+    return CategoryResponseDto.fromEntity(getCategory);
   }
 
-  async create(dto: CreateCategoryDto) {
-    const existingCategory = await this.prisma.category.findUnique({
-      where: {
-        name: dto.name,
-      },
-    });
+  async create(dto: CreateCategoryDto): Promise<CategoryResponseDto> {
+    await this.existByName(dto.name);
 
-    if (existingCategory) {
-      throw new ConflictException('Category name already exists');
+    try {
+      const createdCategory = await this.prismaService.category.create({
+        data: dto,
+      });
+      return CategoryResponseDto.fromEntity(createdCategory);
+    } catch (error) {
+      this.rethrowKnownError(error);
     }
-
-    return this.prisma.category.create({
-      data: dto,
-    });
   }
 
-  async update(id: number, dto: UpdateCategoryDto) {
-    await this.findOne(id);
+  async update(
+    id: number,
+    dto: UpdateCategoryDto,
+  ): Promise<CategoryResponseDto> {
+    const foundCategory = await this.findOne(id);
 
-    const existingCategory = await this.prisma.category.findUnique({
-      where: {
-        name: dto.name,
-      },
-    });
-
-    if (existingCategory) {
-      throw new ConflictException('Category name already exists');
+    if (!dto.name || dto.name === foundCategory.name) {
+      return foundCategory;
     }
 
-    const category = await this.prisma.category.update({
+    await this.existByName(dto.name);
+
+    try {
+      const updateCategory = await this.prismaService.category.update({
+        where: { id },
+        data: dto,
+      });
+      return CategoryResponseDto.fromEntity(updateCategory);
+    } catch (error) {
+      this.rethrowKnownError(error);
+    }
+  }
+
+  async remove(id: number): Promise<RemoveResponseDto> {
+    const foundCategory = await this.prismaService.category.findUnique({
       where: { id },
-      data: dto,
+      select: { id: true },
     });
-    return category;
+    if (!foundCategory) throw new NotFoundException(`Category ${id} not found`);
+
+    try {
+      await this.prismaService.category.delete({
+        where: { id },
+        select: { id: true },
+      });
+    } catch (error) {
+      this.rethrowKnownError(error);
+    }
+
+    return RemoveResponseDto.from(true);
   }
 
-  async remove(id: number) {
-    await this.findOne(id);
-    await this.prisma.category.delete({ where: { id } });
-    return {
-      removed: true,
-    };
+  private async existByName(name: string): Promise<void> {
+    const getCategory = await this.prismaService.category.findUnique({
+      where: { name },
+      select: { id: true },
+    });
+
+    const existed = getCategory !== null;
+    if (existed) {
+      throw new ConflictException('The category name is already exist!');
+    }
+  }
+
+  private rethrowKnownError(error: unknown): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError) {
+      if (error.code === 'P2002') {
+        throw new ConflictException('The category name is already exist!');
+      }
+
+      if (error.code === 'P2003') {
+        throw new ConflictException(
+          'The catgory still has products and can not be deleted.',
+        );
+      }
+    }
+    throw error;
   }
 }
