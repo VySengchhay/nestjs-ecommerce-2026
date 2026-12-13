@@ -1,7 +1,6 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { ProductController } from './product.controller.js';
 import { ProductService } from './product.service.js';
-import { CategoryService } from '../category/category.service.js';
 
 describe('ProductController', () => {
   let controller: ProductController;
@@ -9,7 +8,20 @@ describe('ProductController', () => {
   beforeEach(async () => {
     const module: TestingModule = await Test.createTestingModule({
       controllers: [ProductController],
-      providers: [ProductService, CategoryService]
+      providers: [
+        {
+          provide: ProductService,
+          useValue: {
+            findAll: vi.fn(),
+            findOne: vi.fn(),
+            create: vi.fn(),
+            update: vi.fn(),
+            remove: vi.fn(),
+            uploadImage: vi.fn(),
+            removeImage: vi.fn(),
+          },
+        },
+      ],
     }).compile();
 
     controller = module.get<ProductController>(ProductController);
