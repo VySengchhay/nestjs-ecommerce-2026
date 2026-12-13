@@ -5,7 +5,7 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "../generated/prisma"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
@@ -23,8 +23,9 @@ model Product {
   id         Int      @id @default(autoincrement())
   name       String
   price      Decimal  @db.Decimal(10, 2)
-  categoryId Int
+  categoryId Int @map("category_id")
   category   Category @relation(fields: [categoryId], references: [id])
-  createdAt  DateTime @default(now())
+  createdAt  DateTime @default(now()) @map("created_at")
+  imageKey String? @map("image_key")
   @@map("products")
 }
